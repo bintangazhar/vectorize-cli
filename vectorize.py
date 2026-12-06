@@ -14,13 +14,24 @@ def vectorize(inp: str, out: str | None = None, color: bool = False) -> str:
         out = str(inp.with_suffix(".svg"))
 
     if color:
-        if not shutil.which("vtracer"):
-            print("color tracing needs vtracer: pip install --user vtracer",
+        if shutil.which("vtracer"):
+            subprocess.run([
+                "vtracer", "--input", str(inp), "--output", out,
+                "--colormode", "color", "--mode", "spline",
+            ], check=True)
+        elif shutil.which("uv"):
+            # PyPI vtracer is a library (no CLI) -> run it in uv's cached env.
+            subprocess.run([
+                "uv", "run", "--quiet", "--no-project", "--with", "vtracer>=1",
+                "python", "-c",
+                "import sys, vtracer; vtracer.convert_file(sys.argv[1], sys.argv[2],"
+                " vtracer.Config(clustering='color-cluster', mode='spline'))",
+                str(inp), out,
+            ], check=True)
+        else:
+            print("color tracing needs vtracer or uv: "
+                  "curl -LsSf https://astral.sh/uv/install.sh | sh",
                   file=sys.stderr); sys.exit(1)
-        subprocess.run([
-            "vtracer", "--input", str(inp), "--output", out,
-            "--colormode", "color", "--mode", "spline",
-        ], check=True)
         print(f"→ {out}")
         return out
 

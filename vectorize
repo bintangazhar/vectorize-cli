@@ -19,8 +19,16 @@ conv="convert"
 command -v magick >/dev/null 2>&1 && conv="magick"
 
 if [ "$color" = 1 ]; then
-  command -v vtracer >/dev/null 2>&1 || { echo "color tracing needs vtracer: pip install --user vtracer" >&2; exit 1; }
-  exec vtracer --input "$in" --output "$out" --colormode color --mode spline
+  if command -v vtracer >/dev/null 2>&1; then
+    exec vtracer --input "$in" --output "$out" --colormode color --mode spline
+  fi
+  # PyPI vtracer is a library (no CLI) -> run it through uv's cached env.
+  command -v uv >/dev/null 2>&1 || { echo "color tracing needs vtracer or uv: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2; exit 1; }
+  uv run --quiet --no-project --with 'vtracer>=1' python -c \
+    'import sys, vtracer; vtracer.convert_file(sys.argv[1], sys.argv[2], vtracer.Config(clustering="color-cluster", mode="spline"))' \
+    "$in" "$out"
+  echo "→ $out"
+  exit 0
 fi
 # black-only path (default)
 tmp="$(mktemp --suffix=.pgm)"

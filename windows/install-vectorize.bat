@@ -2,7 +2,7 @@
 rem install-vectorize.bat - installs the vectorize CLI for the current user.
 rem   - copies vectorize.bat to a dir already on the user PATH when possible
 rem   - falls back to a Programs dir + PATH registry update (no admin needed)
-rem   - --deps: installs ImageMagick + potrace via winget, vtracer via pip
+rem   - --deps: installs ImageMagick + potrace via winget, vtracer via uv
 rem   - --system: installs for all users (run from an elevated shell)
 rem Usage: install-vectorize.bat [--deps] [--system]
 setlocal EnableExtensions DisableDelayedExpansion
@@ -151,13 +151,29 @@ if not errorlevel 1 (
     echo   OK: vtracer
     goto dep_done
 )
-where /q pip 2>nul
+rem PyPI vtracer is a library (no CLI); vectorize.bat runs it via "uv run".
+where /q uv 2>nul
+if not errorlevel 1 goto dep_vtracer_warm
+where /q winget 2>nul
 if errorlevel 1 (
-    echo   MISSING: pip. Install Python, then run: pip install --user vtracer 1>&2
+    echo   MISSING: uv. Install it from https://docs.astral.sh/uv/ 1>&2
     goto dep_done
 )
-echo   Installing vtracer via pip...
-pip install --user vtracer
+echo   Installing uv via winget...
+winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements
+where /q uv 2>nul
+if errorlevel 1 (
+    echo   uv installed; open a NEW terminal and re-run with --deps to prepare vtracer
+    goto dep_done
+)
+:dep_vtracer_warm
+echo   Preparing vtracer via uv...
+uv run --quiet --no-project --with "vtracer>=1" python -c "import vtracer"
+if errorlevel 1 (
+    echo   WARNING: uv could not prepare vtracer; -c will retry on first use 1>&2
+) else (
+    echo   OK: vtracer via uv
+)
 :dep_done
 echo NOTE: open a NEW terminal so freshly installed tools appear on PATH.
 exit /b 0

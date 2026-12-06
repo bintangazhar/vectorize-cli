@@ -37,14 +37,24 @@ if "%VZ_COLOR%"=="1" goto color_path
 goto bw_path
 
 :color_path
-where /q vtracer 2>nul
-if errorlevel 1 goto no_vtracer
-if defined VZ_OUTPUT goto color_run
+if defined VZ_OUTPUT goto color_pick
 for %%I in ("%VZ_INPUT%") do set "VZ_OUTPUT=%%~dpnI.svg"
+
+:color_pick
+where /q vtracer 2>nul
+if not errorlevel 1 goto color_run
+rem PyPI vtracer is a library (no CLI): run it through uv's cached env.
+where /q uv 2>nul
+if errorlevel 1 goto no_vtracer
+uv run --quiet --no-project --with "vtracer>=1" python -c "import sys, vtracer; vtracer.convert_file(sys.argv[1], sys.argv[2], vtracer.Config(clustering='color-cluster', mode='spline'))" "%VZ_INPUT%" "%VZ_OUTPUT%"
+set "VZ_RC=%ERRORLEVEL%"
+goto color_done
 
 :color_run
 vtracer --input "%VZ_INPUT%" --output "%VZ_OUTPUT%" --colormode color --mode spline
 set "VZ_RC=%ERRORLEVEL%"
+
+:color_done
 if not "%VZ_RC%"=="0" exit /b %VZ_RC%
 echo SVG written: "%VZ_OUTPUT%"
 exit /b 0
@@ -96,8 +106,8 @@ echo   install it with: winget install ImageMagick.ImageMagick 1>&2
 exit /b 1
 
 :no_vtracer
-echo vectorize: color tracing needs vtracer. 1>&2
-echo   install it with: pip install --user vtracer 1>&2
+echo vectorize: color tracing needs vtracer or uv. 1>&2
+echo   install uv with: winget install --id astral-sh.uv -e 1>&2
 exit /b 1
 
 :find_magick

@@ -48,19 +48,19 @@ Run from the project directory:
 
 - **Installs the CLI itself** to `~/.local/bin/vectorize` (creates the folder, `chmod +x`; prints a PATH hint if the folder isn't on PATH yet — e.g. macOS doesn't have `~/.local/bin` on PATH by default)
 - **Installs the runtime binaries**: ImageMagick + potrace via `brew` (apple Silicon/Intel), `apt` / `dnf` / `pacman` on Debian/Ubuntu, Fedora, Arch
-- **vtracer** via `pip` (+ AUR `vtracer-bin` via `paru`/`yay` on Arch); failures here are warnings, not fatal — vtracer is only needed for `-c`
-- Handles PEP 668 automatically (retries with `--break-system-packages` on Debian 12+/Fedora)
-- macOS → Homebrew (`brew install imagemagick potrace`) + vtracer via `pip`
-- Debian/Ubuntu → `apt` for ImageMagick + potrace, vtracer via `pip`
+- **vtracer** via [`uv`](https://docs.astral.sh/uv/) (installed automatically if missing; + AUR `vtracer-bin` via `paru`/`yay` on Arch, `cargo install vtracer` as a last resort); failures here are warnings, not fatal — vtracer is only needed for `-c`
+  - The PyPI `vtracer` package is a Python library with no `vtracer` command, so `vectorize -c` falls back to running it through `uv run --with vtracer` when no `vtracer` binary is on PATH. The installer pre-downloads it so the first run is fast. uv keeps it isolated, so PEP 668 never gets in the way.
+- macOS → Homebrew (`brew install imagemagick potrace`) + vtracer via `uv`
+- Debian/Ubuntu → `apt` for ImageMagick + potrace, vtracer via `uv`
 - Arch / derivatives → `pacman` for ImageMagick + potrace, and `paru -S vtracer-bin` for vtracer (the AUR package; `pacman -S vtracer` is "target not found")
 
 Note: `install.sh` must be run from the repo folder (`./install.sh`); it resolves its own location before copying.
 
-Install vtracer standalone (non-Arch):
+Set up vtracer standalone (non-Arch) — either works:
 
 ```sh
-pip install --user vtracer                         # preferred
-pip install --user --break-system-packages vtracer # if PEP 668 blocks you
+curl -LsSf https://astral.sh/uv/install.sh | sh   # uv; vectorize -c uses it automatically
+cargo install vtracer                              # or the native Rust CLI
 ```
 
 ### Windows
@@ -72,7 +72,7 @@ Everything is plain **`.bat`** (cmd batch), so Windows' script execution policy 
 .\install-vectorize.bat
 
 :: Also bootstrap dependencies automatically:
-::   ImageMagick + potrace via winget, vtracer via pip
+::   ImageMagick + potrace via winget, uv (for vtracer) via winget
 .\install-vectorize.bat --deps
 
 :: All users — run THIS terminal as Administrator
@@ -94,7 +94,7 @@ What it does:
    ```
 
    So `vectorize logo.png` works in PowerShell exactly like in bash — no `.\`, no full path, independent of PATH staleness.
-3. With `--deps`: installs missing dependencies via `winget` (ImageMagick, potrace) and `pip` (vtracer); prints manual instructions if `winget`/`pip` are unavailable.
+3. With `--deps`: installs missing dependencies via `winget` (ImageMagick, potrace) and `uv` (vtracer runs through `uv run`); prints manual instructions if `winget` is unavailable.
 4. Runs a self-test (`vectorize -h`).
 
 Open a **new terminal** after installing; in an already-open PowerShell you can enable the command right away with `. $PROFILE`. Under strict execution policies (Restricted/AllSigned) profiles may not load — `vectorize` then still resolves via PATH in new terminals.
@@ -108,7 +108,7 @@ Install dependencies manually if you prefer:
 ```bat
 winget install --id ImageMagick.ImageMagick -e --accept-source-agreements --accept-package-agreements
 winget install Potrace.Potrace -e
-pip install --user vtracer
+winget install --id astral-sh.uv -e   # vectorize -c runs vtracer through uv
 ```
 
 ## Usage

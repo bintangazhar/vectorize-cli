@@ -12,40 +12,41 @@ cd "$(dirname "$0")"   # jalankan dari folder repo supaya `cp vectorize` selalu 
 SUDO=sudo
 [ "$(id -u)" = 0 ] && SUDO=""
 
-pick_pip() {
-  PIP="pip3"; have pip3 && return 0
-  PIP="pip"; have pip && return 0
-  echo "-> pip belum ada, install pip..."
+pick_uv() {
+  have uv && return 0
+  echo "-> uv belum ada, install uv..."
   case "$OS" in
     Darwin)
-      brew install python || python3 -m ensurepip --user
+      have brew && brew install uv
       ;;
     Linux)
-      if have apt; then
-        $SUDO apt update && $SUDO apt install -y python3-pip
-      elif have dnf; then
-        $SUDO dnf install -y python3-pip
+      if have dnf; then
+        $SUDO dnf install -y uv
       elif have pacman; then
-        $SUDO pacman -S --noconfirm --needed python-pip
-      else
-        python3 -m ensurepip --user
+        $SUDO pacman -S --noconfirm --needed uv
       fi
       ;;
     MINGW*|MSYS*|CYGWIN*)
-      py -m ensurepip --default-pip || python -m ensurepip --default-pip
+      winget install --id=astral-sh.uv -e || powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
       ;;
   esac
-  PIP="pip3"; have pip3 && return 0
-  PIP="pip"; have pip && return 0
-  return 1
+  # fallback universal: installer resmi Astral, pasang ke ~/.local/bin
+  if ! have uv && have curl; then
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+  fi
+  export PATH="$HOME/.local/bin:$PATH"
+  have uv
 }
 
-pip_install() {
-  # $1 = bin pip, $2 = paket. Debian 12+/Fedora menolak pip --user (PEP 668),
-  # jadi ulangi dengan --break-system-packages sebelum menyerah.
-  "$1" install --user "$2" && return 0
-  "$1" install --user --break-system-packages "$2" && return 0
-  echo "pip gagal install $2 (PEP 668?). coba manual: $1 install --user --break-system-packages $2" >&2
+warm_vtracer_uv() {
+  # vtracer di PyPI cuma library (tanpa CLI), jadi `uv tool install` tidak bisa.
+  # `vectorize -c` memanggilnya lewat `uv run --with vtracer`; di sini kita
+  # pre-download supaya run pertama tidak lambat.
+  uv run --quiet --no-project --with 'vtracer>=1' python -c 'import vtracer' && {
+    echo "-> vtracer siap via uv (dipakai otomatis oleh vectorize -c)"
+    return 0
+  }
+  echo "-> uv gagal menyiapkan vtracer; coba manual: uv run --no-project --with vtracer python -c 'import vtracer'" >&2
   return 1
 }
 
@@ -60,7 +61,7 @@ install_binaries() {
         echo "  https://brew.sh  ->  brew install imagemagick potrace" >&2
         return 0
       fi
-      brew install imagemagick potrace python || echo "-> brew gagal; install manual: brew install imagemagick potrace" >&2
+      brew install imagemagick potrace || echo "-> brew gagal; install manual: brew install imagemagick potrace" >&2
       ;;
     Linux)
       if have apt; then
@@ -74,39 +75,37 @@ install_binaries() {
       fi
       ;;
     MINGW*|MSYS*|CYGWIN*)
-      echo "Windows: jalankan windows\\install-vectorize.bat --deps (winget + pip otomatis)" >&2
+      echo "Windows: jalankan windows\\install-vectorize.bat --deps (winget + uv otomatis)" >&2
       return 0
       ;;
   esac
 }
 
-try_vtracer_pip() {
-  if ! pip_install "$PIP" vtracer; then
-    echo "-> vtracer tidak terpasang; mode -c butuh dia. manual: pip install --user vtracer" >&2
+try_vtracer_uv() {
+  if pick_uv; then
+    warm_vtracer_uv && return 0
+  else
+    echo "-> uv tidak ketemu" >&2
   fi
+  # fallback: CLI Rust asli, kalau toolchain cargo sudah ada
+  if have cargo; then
+    echo "-> coba cargo install vtracer..."
+    cargo install vtracer && return 0
+  fi
+  echo "-> vtracer tidak tersedia; mode -c butuh dia. manual: install uv (https://astral.sh/uv) atau cargo install vtracer" >&2
 }
 
 install_vtracer() {
   have vtracer && { echo "-> vtracer sudah ada (skip)"; return 0; }
-  if ! pick_pip; then
-    echo "-> pip tidak ketemu; lewati vtracer (mode -c butuh dia)" >&2
-    return 0
+  if [ "$OS" = Linux ]; then
+    for aur in paru yay; do
+      have "$aur" || continue
+      "$aur" -S --noconfirm vtracer-bin && return 0
+      "$aur" -S --noconfirm vtracer && return 0
+      break
+    done
   fi
-  if [ "$OS" = Linux ] && have paru; then
-    if ! paru -S --noconfirm vtracer-bin; then
-      if ! paru -S --noconfirm vtracer; then
-        try_vtracer_pip
-      fi
-    fi
-  elif [ "$OS" = Linux ] && have yay; then
-    if ! yay -S --noconfirm vtracer-bin; then
-      if ! yay -S --noconfirm vtracer; then
-        try_vtracer_pip
-      fi
-    fi
-  else
-    try_vtracer_pip
-  fi
+  try_vtracer_uv
 }
 
 install_binaries
